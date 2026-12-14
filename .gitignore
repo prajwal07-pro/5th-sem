@@ -1,0 +1,30 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*service-account*.json
+*serviceAccount*.json
+firebase-adminsdk*.json
+.secrets
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+functions/lib/
+
+# Firebase & Emulators
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+emulator-data/
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+*.log
+vite.config.ts.timestamp-*

@@ -1,0 +1,187 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function hasRole(role) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().data.role == role
+        && userDoc().data.accountStatus == 'active';
+    }
+
+    function isTeacher() {
+      return hasRole('teacher');
+    }
+
+    function isGuard() {
+      return hasRole('guard');
+    }
+
+    function isDriver() {
+      return hasRole('driver');
+    }
+
+    function isStudent() {
+      return hasRole('student');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Users collection
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isTeacher() || isGuard();
+      allow list: if isTeacher() || isGuard();
+
+      // Users can create their own profile on registration:
+      // - students start active
+      // - privileged staff (teacher, guard, driver) start pending_approval
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && (
+          (request.resource.data.role == 'student' && request.resource.data.accountStatus == 'active')
+          || (request.resource.data.role in ['teacher', 'guard', 'driver'] && request.resource.data.accountStatus == 'pending_approval')
+        );
+
+      // Users can update non-privileged profile fields only (cannot escalate role or accountStatus)
+      allow update: if isOwner(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.accountStatus == resource.data.accountStatus;
+
+      allow delete: if false;
+
+      // Student learning records (focus sessions & quiz results)
+      match /focus_sessions/{sessionId} {
+        allow read, create, update, delete: if isOwner(uid);
+      }
+
+      match /quiz_results/{resultId} {
+        allow read, create, update, delete: if isOwner(uid);
+      }
+    }
+
+    // Biometrics: strictly private to owner; collection listing is denied
+    match /biometrics/{uid} {
+      allow get, create, update, delete: if isOwner(uid);
+      allow list: if false;
+    }
+
+    // Timetables
+    match /timetables/{docId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isTeacher();
+    }
+
+    // Canonical class sessions
+    match /class_sessions/{sessionId} {
+      allow read: if isSignedIn();
+      allow create, update: if isTeacher();
+      allow delete: if false;
+    }
+
+    // Attendance records
+    match /attendance/{recordId} {
+      allow read: if isTeacher() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create, update: if isTeacher();
+      allow delete: if false;
+    }
+
+    // Assignments
+    match /assignments/{assignmentId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isTeacher();
+    }
+
+    // Assignment submissions
+    match /submissions/{submissionId} {
+      allow read: if isTeacher() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid;
+      allow update: if (isStudent() && resource.data.studentUid == request.auth.uid)
+        || isTeacher();
+      allow delete: if false;
+    }
+
+    // Gate passes: PENDING -> APPROVED | REJECTED (teacher) -> COMPLETED (guard)
+    match /gate_passes/{passId} {
+      allow read: if isTeacher()
+        || (isSignedIn() && resource.data.studentUid == request.auth.uid)
+        || (isGuard() && resource.data.status in ['APPROVED', 'COMPLETED']);
+
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.status == 'PENDING';
+
+      allow update: if (
+          isTeacher()
+          && resource.data.status == 'PENDING'
+          && request.resource.data.status in ['APPROVED', 'REJECTED']
+        )
+        || (
+          isGuard()
+          && resource.data.status == 'APPROVED'
+          && request.resource.data.status == 'COMPLETED'
+        );
+
+      allow delete: if false;
+    }
+
+    // Buses: read by all signed-in users; updated only by assigned driver
+    match /buses/{busId} {
+      allow read: if isSignedIn();
+      allow update: if isDriver()
+        && (
+          resource.data.assignedDriverUid == request.auth.uid
+          || (
+            (!('assignedDriverUid' in resource.data) || resource.data.assignedDriverUid == null)
+            && request.resource.data.assignedDriverUid == request.auth.uid
+          )
+        );
+      allow create, delete: if false;
+    }
+
+    // Career Hub events
+    match /career_hub/{eventId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isTeacher();
+    }
+
+    // Announcements
+    match /announcements/{announcementId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isTeacher();
+    }
+
+    // Complaints: anonymous identity is protected (studentUid is null when isAnonymous == true)
+    match /complaints/{complaintId} {
+      allow read: if isTeacher()
+        || (isSignedIn() && resource.data.isAnonymous == false && resource.data.studentUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.status == 'submitted'
+        && (
+          (request.resource.data.isAnonymous == true && request.resource.data.studentUid == null)
+          || (request.resource.data.isAnonymous == false && request.resource.data.studentUid == request.auth.uid)
+        );
+
+      allow update: if isTeacher();
+      allow delete: if false;
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

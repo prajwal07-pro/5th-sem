@@ -1,0 +1,29 @@
+{
+  "name": "smart-college-management-system",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Unified Smart College Management System (Student, Teacher, Security & Driver Dashboards)",
+  "scripts": {
+    "install:all": "npm install && npm --prefix class_companion install && npm --prefix teacher-page install && npm --prefix sec-bus-dash install && npm --prefix functions install",
+    "dev": "concurrently -n STUDENT,TEACHER,SECURITY -c cyan,magenta,yellow \"npm run dev:student\" \"npm run dev:teacher\" \"npm run dev:security\"",
+    "dev:student": "npm --prefix class_companion run dev",
+    "dev:teacher": "npm --prefix teacher-page run dev",
+    "dev:security": "npm --prefix sec-bus-dash run dev",
+    "build": "npm --prefix class_companion run build && npm --prefix teacher-page run build && npm --prefix sec-bus-dash run build && npm --prefix functions run build",
+    "typecheck": "npm --prefix class_companion run typecheck && npm --prefix teacher-page run typecheck && npm --prefix sec-bus-dash run typecheck && npm --prefix functions run build",
+    "lint": "npm --prefix class_companion run lint && npm --prefix teacher-page run lint && npm --prefix sec-bus-dash run lint",
+    "test": "npm --prefix class_companion run test && npm --prefix teacher-page run test && npm --prefix sec-bus-dash run test",
+    "emulators": "firebase emulators:start",
+    "seed:dev": "node scripts/seed-dev.mjs",
+    "migrate": "node scripts/migrate-schema.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.6.0"
+  }
+}
